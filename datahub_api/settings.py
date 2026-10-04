@@ -10,12 +10,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-u=p^-eg)0ui26wiai9w6*frkg9+5o33v(mhx7bmar8fnq&7emu')
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    raise RuntimeError('SECRET_KEY must be configured')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
+DEBUG = os.environ.get('DEBUG', 'false').lower() in {'1', 'true', 'yes', 'on'}
 
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get(
+    'ALLOWED_HOSTS', 'localhost,127.0.0.1'
+).split(',') if host.strip()]
 
 
 # Application definition
@@ -32,7 +36,8 @@ INSTALLED_APPS = [
     'drf_spectacular',
 
     'taggit',
-    'dataset.apps.PretermDeliveryConfig'
+    'dataset.apps.PretermDeliveryConfig',
+    'ingestion.apps.IngestionConfig',
 ]
 
 MIDDLEWARE = [
@@ -79,32 +84,18 @@ WSGI_APPLICATION = 'datahub_api.wsgi.application'
 
 
 # local
-'''
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": "datahub",
-        "USER": "postgres",
-        "PASSWORD": "123456",
-        "HOST": "127.0.0.1",
-        "PORT": "5432"
+        "ENGINE": os.environ.get('DATABASE_ENGINE', 'django.db.backends.postgresql'),
+        "NAME": os.environ.get('DATABASE_NAME', 'datahub'),
+        "USER": os.environ.get('DATABASE_USER', 'datahub'),
+        "PASSWORD": os.environ.get('DATABASE_PASSWORD', ''),
+        "HOST": os.environ.get('DATABASE_HOST', '127.0.0.1'),
+        "PORT": os.environ.get('DATABASE_PORT', '5432'),
+        "CONN_MAX_AGE": int(os.environ.get('DATABASE_CONN_MAX_AGE', '60')),
     }
 }
 
-'''
-
-
-# server
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get('DB_NAME', 'datahub'),
-        "USER": os.environ.get('DB_USER', 'green_hub'),
-        "PASSWORD": os.environ.get('DB_PASSWORD', 'M@sterhub@2151'),
-        "HOST": os.environ.get('DB_HOST', 'datahub_db'),
-        "PORT": os.environ.get('DB_PORT', '5432')
-    }
-}
 
 
 # Password validation
@@ -160,6 +151,9 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 2,
 
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
 }
 
 SIMPLE_JWT = {
@@ -187,16 +181,28 @@ STORAGES = {
 
 # Cloud Storage Configuration
 CLOUD_STORAGE_CONFIG = {
-    'S3_ENDPOINT': os.environ.get('S3_ENDPOINT', 'https://teh-1.s3.poshtiban.com'),
-    'ACCESS_KEY': os.environ.get('S3_ACCESS_KEY', '008CA13MP30OHQR2IX5E'),
-    'SECRET_KEY': os.environ.get('S3_SECRET_KEY', 'nBLO5dRnuBPVGZLcbuhsWkgsQRHrHKRVe9TLS89X'),
+    'S3_ENDPOINT': os.environ.get('S3_ENDPOINT', ''),
+    'ACCESS_KEY': os.environ.get('S3_ACCESS_KEY', ''),
+    'SECRET_KEY': os.environ.get('S3_SECRET_KEY', ''),
     'REGION': os.environ.get('S3_REGION', 'us-east-1'),
+    'VERIFY_SSL': os.environ.get('S3_VERIFY_SSL', 'true').lower() in {'1', 'true', 'yes', 'on'},
 }
 
 # Kaggle Configuration
-KAGGLE_USERNAME = os.environ.get('KAGGLE_USERNAME', 'datahub2025')
-KAGGLE_KEY = os.environ.get('KAGGLE_KEY', '74d9be44bc9b71717a5ddb97f6e6b939')
+KAGGLE_USERNAME = os.environ.get('KAGGLE_USERNAME', '')
+KAGGLE_KEY = os.environ.get('KAGGLE_KEY', '')
 KAGGLE_CONFIGURED = bool(KAGGLE_USERNAME and KAGGLE_KEY)
+
+GUI_IMPORT_HMAC_SECRET = os.environ.get('GUI_IMPORT_HMAC_SECRET', '')
+GUI_IMPORT_URL = os.environ.get(
+    'GUI_IMPORT_URL',
+    'http://gui:8000/dataset/api/v1/external-imports',
+)
+IMPORT_QUARANTINE_BUCKET = os.environ.get('IMPORT_QUARANTINE_BUCKET', '')
+IMPORT_MAX_FILES = int(os.environ.get('IMPORT_MAX_FILES', '20'))
+IMPORT_MAX_BYTES = int(os.environ.get('IMPORT_MAX_BYTES', str(10 * 1024 * 1024 * 1024)))
+IMPORT_MAX_REQUEST_BYTES = int(os.environ.get('IMPORT_MAX_REQUEST_BYTES', str(256 * 1024)))
+PROVIDER_HTTP_TIMEOUT = int(os.environ.get('PROVIDER_HTTP_TIMEOUT', '30'))
 
 # Log Kaggle configuration status
 if KAGGLE_CONFIGURED:

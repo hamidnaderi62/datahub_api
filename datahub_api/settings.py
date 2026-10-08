@@ -192,6 +192,7 @@ CLOUD_STORAGE_CONFIG = {
 KAGGLE_USERNAME = os.environ.get('KAGGLE_USERNAME', '')
 KAGGLE_KEY = os.environ.get('KAGGLE_KEY', '')
 KAGGLE_CONFIGURED = bool(KAGGLE_USERNAME and KAGGLE_KEY)
+HF_TOKEN = os.environ.get('HF_TOKEN', '').strip()
 
 GUI_IMPORT_HMAC_SECRET = os.environ.get('GUI_IMPORT_HMAC_SECRET', '')
 GUI_IMPORT_URL = os.environ.get(
@@ -199,7 +200,7 @@ GUI_IMPORT_URL = os.environ.get(
     'http://gui:8000/dataset/api/v1/external-imports',
 )
 IMPORT_QUARANTINE_BUCKET = os.environ.get('IMPORT_QUARANTINE_BUCKET', '')
-IMPORT_MAX_FILES = int(os.environ.get('IMPORT_MAX_FILES', '20'))
+IMPORT_MAX_FILES = int(os.environ.get('IMPORT_MAX_FILES', '100'))
 IMPORT_MAX_BYTES = int(os.environ.get('IMPORT_MAX_BYTES', str(10 * 1024 * 1024 * 1024)))
 IMPORT_MAX_REQUEST_BYTES = int(os.environ.get('IMPORT_MAX_REQUEST_BYTES', str(256 * 1024)))
 PROVIDER_HTTP_TIMEOUT = int(os.environ.get('PROVIDER_HTTP_TIMEOUT', '30'))

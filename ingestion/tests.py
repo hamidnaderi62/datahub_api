@@ -2,13 +2,17 @@ import hashlib
 import hmac
 import json
 import time
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
+
+import requests
 
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, override_settings
 
 from .models import ImportJob
 from .services import create_import_job
+from .providers import HuggingFaceProvider, ProviderImportError, get_provider
 
 
 class ImportJobTests(TestCase):
@@ -99,3 +103,85 @@ class ImportJobTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 415)
+
+
+class ProviderTests(TestCase):
+    @patch('ingestion.providers.requests.get')
+    @override_settings(HF_TOKEN='hf-test-token')
+    def test_huggingface_discovery_sends_optional_token(self, get):
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            'id': 'owner/demo', 'sha': 'abc123', 'siblings': [{'rfilename': 'data.csv'}],
+            'cardData': {}, 'tags': [],
+        }
+        get.return_value = response
+
+        snapshot = HuggingFaceProvider().discover('owner/demo')
+
+        self.assertEqual(snapshot.files[0].path, 'data.csv')
+        self.assertEqual(get.call_args.kwargs['headers'], {'Authorization': 'Bearer hf-test-token'})
+
+    @patch('ingestion.providers.requests.get')
+    def test_huggingface_unauthorized_is_actionable(self, get):
+        response = Mock(status_code=401)
+        response.raise_for_status.side_effect = requests.HTTPError(response=response)
+        get.return_value = response
+
+        with self.assertRaises(ProviderImportError) as error:
+            HuggingFaceProvider().discover('private/dataset')
+
+        self.assertEqual(error.exception.code, 'PROVIDER_AUTH_REQUIRED')
+
+    @patch('ingestion.providers.KaggleProvider._api')
+    def test_kaggle_card_description_and_keywords_are_preserved(self, api_factory):
+        api = Mock()
+        api.dataset_view.return_value = SimpleNamespace(
+            title='Mental Health Dataset',
+            description='About Dataset\nThis is the Kaggle card description.',
+            keywords=[{'name': 'health'}, {'name': 'NLP'}, {'name': 'health'}],
+            ownerName='imtkaggleteam',
+            licenseName='CC BY-NC-SA 4.0',
+        )
+        api.dataset_list_files.return_value = SimpleNamespace(
+            files=[SimpleNamespace(name='data.csv')],
+        )
+        api_factory.return_value = api
+
+        snapshot = get_provider('kaggle', 'imtkaggleteam/mental-health').discover(
+            'imtkaggleteam/mental-health'
+        )
+
+        self.assertEqual(snapshot.metadata['name'], 'Mental Health Dataset')
+        self.assertIn('About Dataset', snapshot.metadata['description'])
+        self.assertEqual(snapshot.metadata['tags'], ['health', 'NLP'])
+        self.assertEqual(snapshot.metadata['license'], 'CC BY-NC-SA 4.0')
+        self.assertEqual(snapshot.license, 'CC BY-NC-SA 4.0')
+
+    @patch('ingestion.providers.KaggleProvider._api')
+    def test_kaggle_current_sdk_card_endpoint_is_supported(self, api_factory):
+        api = Mock()
+        api.dataset_view.side_effect = AttributeError('legacy method is unavailable')
+        client = Mock()
+        context = MagicMock()
+        context.__enter__.return_value = client
+        api.build_kaggle_client.return_value = context
+        client.datasets.dataset_api_client.get_dataset.return_value = SimpleNamespace(
+            title='Current SDK Dataset',
+            description='About Dataset from the generated Kaggle SDK.',
+            tags=[{'name': 'health'}, {'name': 'public health'}],
+            owner_ref='owner',
+            license_name='CC0: Public Domain',
+        )
+        api.dataset_list_files.return_value = SimpleNamespace(
+            files=[SimpleNamespace(name='data.csv')],
+        )
+        api_factory.return_value = api
+
+        snapshot = get_provider('kaggle', 'owner/example').discover('owner/example')
+
+        self.assertEqual(snapshot.metadata['description'], 'About Dataset from the generated Kaggle SDK.')
+        self.assertEqual(snapshot.metadata['tags'], ['health', 'public health'])
+        self.assertEqual(snapshot.metadata['license'], 'CC0: Public Domain')
+        request = client.datasets.dataset_api_client.get_dataset.call_args.args[0]
+        self.assertEqual(request.owner_slug, 'owner')
+        self.assertEqual(request.dataset_slug, 'example')

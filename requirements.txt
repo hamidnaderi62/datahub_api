@@ -21,6 +21,7 @@ drf-spectacular==0.28.0
 fastparquet==2024.11.0
 frozenlist==1.7.0
 fsspec==2025.7.0
+huggingface_hub==0.35.3
 idna==3.10
 inflection==0.5.1
 jmespath==1.0.1

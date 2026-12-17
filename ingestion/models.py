@@ -98,3 +98,68 @@ class ImportFile(models.Model):
 
     def __str__(self):
         return self.provider_path
+
+
+class ModelImportJob(models.Model):
+    """Durable metadata-only model import, distinct from dataset file jobs."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request_key = models.CharField(max_length=255, unique=True)
+    provider = models.CharField(max_length=20, choices=ProviderDataset.Provider.choices)
+    provider_model_id = models.CharField(max_length=500)
+    owner_user_id = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=20, choices=ImportJob.Status.choices, default=ImportJob.Status.QUEUED)
+    attempt_count = models.PositiveIntegerField(default=0)
+    error_code = models.CharField(max_length=120, blank=True)
+    error_message = models.TextField(blank=True)
+    revision = models.CharField(max_length=255, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    requested_source_ref = models.CharField(max_length=500, blank=True)
+    selected_paths = models.JSONField(default=list, blank=True)
+    gui_model_id = models.PositiveBigIntegerField(null=True, blank=True)
+    gui_model_version_id = models.PositiveBigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+        indexes = [models.Index(fields=('status', 'created_at'), name='modeljob_status_idx')]
+
+    def __str__(self):
+        return f'{self.provider}:{self.provider_model_id}'
+
+
+class ModelFileSyncJob(models.Model):
+    """Optional file transfer for a completed metadata-only model import."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request_key = models.CharField(max_length=255, unique=True)
+    import_job = models.ForeignKey(ModelImportJob, on_delete=models.PROTECT, related_name='file_sync_jobs')
+    source_ref = models.CharField(max_length=500)
+    selected_paths = models.JSONField(default=list)
+    redistribution_confirmed = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, choices=ImportJob.Status.choices, default=ImportJob.Status.QUEUED)
+    attempt_count = models.PositiveIntegerField(default=0)
+    error_code = models.CharField(max_length=120, blank=True)
+    error_message = models.TextField(blank=True)
+    manifest = models.JSONField(default=list, blank=True)
+    total_bytes = models.PositiveBigIntegerField(default=0)
+    current_file = models.CharField(max_length=1000, blank=True)
+    handoff_started_at = models.DateTimeField(null=True, blank=True)
+    lease_token = models.CharField(max_length=36, blank=True)
+    lease_expires_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+        indexes = [
+            models.Index(fields=('status', 'created_at'), name='modelfile_status_idx'),
+            models.Index(fields=('status', 'lease_expires_at'), name='modelfile_lease_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.import_job.provider}:{self.import_job.provider_model_id} files'

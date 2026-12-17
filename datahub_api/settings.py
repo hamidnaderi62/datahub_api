@@ -199,9 +199,14 @@ GUI_IMPORT_URL = os.environ.get(
     'GUI_IMPORT_URL',
     'http://gui:8000/dataset/api/v1/external-imports',
 )
+GUI_MODEL_IMPORT_URL = os.environ.get(
+    'GUI_MODEL_IMPORT_URL',
+    'http://gui:8000/models/api/v1/external-imports',
+)
 IMPORT_QUARANTINE_BUCKET = os.environ.get('IMPORT_QUARANTINE_BUCKET', '')
 IMPORT_MAX_FILES = int(os.environ.get('IMPORT_MAX_FILES', '100'))
 IMPORT_MAX_BYTES = int(os.environ.get('IMPORT_MAX_BYTES', str(10 * 1024 * 1024 * 1024)))
+MODEL_SYNC_MIN_FREE_BYTES = int(os.environ.get('MODEL_SYNC_MIN_FREE_BYTES', str(1024 * 1024 * 1024)))
 IMPORT_MAX_REQUEST_BYTES = int(os.environ.get('IMPORT_MAX_REQUEST_BYTES', str(256 * 1024)))
 PROVIDER_HTTP_TIMEOUT = int(os.environ.get('PROVIDER_HTTP_TIMEOUT', '30'))
 
